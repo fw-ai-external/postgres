@@ -114,7 +114,7 @@ func TestAutoMigrate_KeepsLegacyUniqueConstraintsOnUniqueIndexColumns(t *testing
 		db.Exec(`DROP TABLE IF EXISTS "LegacyCustomUniques", "LegacyAddedUniques", "LegacyConstraintOnlyUniques"`)
 	})
 
-	ddl := recordLegacyUniqueDDL(t, db)
+	ddl := recordDDL(t, db)
 	models := []interface{}{&customUniqueIndexModel{}, &defaultUniqueIndexModel{}, &constraintOnlyUniqueIndexModel{}}
 	if err := db.Session(&gorm.Session{DryRun: true}).AutoMigrate(models...); err != nil {
 		t.Fatalf("dry-run AutoMigrate: %v", err)
@@ -160,7 +160,7 @@ func TestMigrateColumnUnique_TableNameValueKeepsLegacyConstraint(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ddl := recordLegacyUniqueDDL(t, db)
+	ddl := recordDDL(t, db)
 	for _, columnType := range columnTypes {
 		if columnType.Name() != field.DBName {
 			continue
@@ -203,7 +203,7 @@ func TestAutoMigrate_PlansDropForLegacyUniqueConstraintsTheModelDoesNotCover(t *
 	)
 	t.Cleanup(func() { db.Exec(`DROP TABLE IF EXISTS "LegacyCompositeUniques", "LegacyPartialUniques"`) })
 
-	ddl := recordLegacyUniqueDDL(t, db)
+	ddl := recordDDL(t, db)
 	if err := db.Session(&gorm.Session{DryRun: true}).AutoMigrate(&compositeUniqueIndexModel{}, &partialLegacyUniqueModel{}); err != nil {
 		t.Fatalf("dry-run AutoMigrate: %v", err)
 	}
@@ -230,9 +230,9 @@ func execAll(t *testing.T, db *gorm.DB, statements ...string) {
 	}
 }
 
-// recordLegacyUniqueDDL collects the DDL db runs, or prints in dry-run mode,
+// recordDDL collects the DDL db runs, or prints in dry-run mode,
 // from now on.
-func recordLegacyUniqueDDL(t *testing.T, db *gorm.DB) *[]string {
+func recordDDL(t *testing.T, db *gorm.DB) *[]string {
 	t.Helper()
 	var ddl []string
 	if err := db.Callback().Raw().Before("gorm:raw").Register("test:record_legacy_unique_ddl", func(tx *gorm.DB) {
