@@ -301,13 +301,12 @@ func (m Migrator) AlterColumn(value interface{}, field string) error {
 		if stmt.Schema != nil {
 			if field := stmt.Schema.LookUpField(field); field != nil {
 				var (
-					columnTypes, ctErr = m.DB.Migrator().ColumnTypes(value)
+					query              = queryDB(m.DB).Migrator()
+					columnTypes, ctErr = query.ColumnTypes(value)
 					fieldColumnType    *migrator.ColumnType
 				)
-
-				// Skip ALTER for columns types that are not supported in dry run mode
-				if ctErr != nil && ctErr.Error() == "dry run mode unsupported" {
-					return nil
+				if ctErr != nil {
+					return ctErr
 				}
 				for _, columnType := range columnTypes {
 					if columnType.Name() == field.DBName {
@@ -371,7 +370,7 @@ func (m Migrator) AlterColumn(value interface{}, field string) error {
 				if uniq, _ := fieldColumnType.Unique(); !uniq && field.Unique && !fieldHasPartialUniqueIndex(stmt.Schema, field) {
 					idxName := clause.Column{Name: m.DB.Config.NamingStrategy.IndexName(stmt.Table, field.DBName)}
 					// Not a unique constraint but a unique index
-					if !m.HasIndex(stmt.Table, idxName.Name) {
+					if !query.HasIndex(stmt.Table, idxName.Name) {
 						if err := m.DB.Exec("ALTER TABLE ? ADD CONSTRAINT ? UNIQUE(?)", m.CurrentTable(stmt), idxName, clause.Column{Name: field.DBName}).Error; err != nil {
 							return err
 						}
@@ -717,7 +716,7 @@ func (m Migrator) getColumnSequenceName(tx *gorm.DB, stmt *gorm.Statement, field
 
 	// DefaultValueValue is reset by ColumnTypes, search again.
 	var columnDefault string
-	err = tx.Raw(
+	err = queryDB(tx).Raw(
 		`SELECT column_default FROM information_schema.columns WHERE table_name = ? AND column_name = ?`,
 		table, field.DBName).Scan(&columnDefault).Error
 
@@ -730,6 +729,14 @@ func (m Migrator) getColumnSequenceName(tx *gorm.DB, stmt *gorm.Statement, field
 		`'::regclass)`,
 	)
 	return
+}
+
+// queryDB reads the live schema in a dry run too, as gorm's AutoMigrate does, so a
+// dry run prints the same DDL a real run executes.
+func queryDB(db *gorm.DB) *gorm.DB {
+	tx := db.Session(&gorm.Session{})
+	tx.DryRun = false
+	return tx
 }
 
 func (m Migrator) GetIndexes(value interface{}) ([]gorm.Index, error) {
